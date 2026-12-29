@@ -47,6 +47,58 @@
     next(); gaze.addEventListener('click', () => act(stretch)); gaze.addEventListener('pointerenter', () => act(() => look(1500)));
   }
 
+  /* The gray cat hanging from the E: grab him and swing him, or brush past him. His paws never let go. */
+  const dangle = $('.dangle');
+  if (dangle && !calm.matches) {
+    const body = $('.sway', dangle), arms = $('.reach', dangle), legs = $$('.kick', dangle), rear = $('.trail', dangle), MAX = .68, LONG = 250;
+    // Numbers for one spring: where it is, how fast it goes, how stiff it is, how quickly it calms down
+    const spring = (k, c) => ({ x: 0, v: 0, k, c }), pull = (s, goal, dt) => { s.v += (s.k * (goal - s.x) - s.c * s.v) * dt; s.x += s.v * dt; };
+    const lean = spring(330, 31), long = spring(260, 13), lag = [spring(70, 5), spring(54, 4.4), spring(38, 4)];
+    const clamp = (v, m) => Math.min(m, Math.max(-m, v)), deg = r => r * 180 / Math.PI;
+    let held = null, goal = 0, reach = 0, last = 0, frame = 0, clock = 0, brush = null;
+    body.classList.remove('sway'); legs.forEach(l => l.classList.remove('kick')); dangle.classList.add('live');
+    const draw = () => {
+      const a = lean.x, turn = -a * .8, x = 150 + (LONG + long.x) * Math.sin(a), y = (LONG + long.x) * Math.cos(a), cos = Math.cos(-turn), sin = Math.sin(-turn);
+      body.setAttribute('transform', `translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${deg(turn).toFixed(2)}) translate(-150 -${LONG})`);
+      // The arms run from shoulders that move to paws that don't, so the paws are worked out from the body's side
+      arms.setAttribute('d', [[106, 62, -1], [194, 238, 1]].map(([sx, px, side]) => {
+        const dx = px - x, dy = 6 - y, hx = 150 + dx * cos - dy * sin, hy = LONG + dx * sin + dy * cos;
+        return `M${sx} ${LONG}C${sx + side * 36} 190 ${(hx + (sx - hx) * .34 + side * 19).toFixed(1)} ${(hy + (LONG - hy) * .34).toFixed(1)} ${hx.toFixed(1)} ${hy.toFixed(1)}`;
+      }).join(''));
+      const behind = i => clamp(-deg(lag[i].x - a), 38), kick = t => 1 - 8 * Math.cos(t * Math.PI / 1.1);
+      legs.forEach((l, i) => l.setAttribute('transform', `rotate(${(kick(clock + i * .7) + behind(i)).toFixed(2)} ${i ? 182 : 116} 430)`));
+      rear.setAttribute('transform', `rotate(${behind(2).toFixed(2)} 170 436)`);
+    };
+    const step = dt => {
+      clock += dt;
+      if (held) pull(lean, goal, dt);
+      else { lean.v += (-13.7 * (Math.sin(lean.x) - .038 * Math.sin(clock * 1.12)) - .8 * lean.v) * dt; lean.x += lean.v * dt; if (Math.abs(lean.x) > MAX) { lean.x = clamp(lean.x, MAX); lean.v *= -.3; } }
+      pull(long, held ? reach : 0, dt); lag.forEach(l => pull(l, lean.x, dt));
+    };
+    const tick = now => { let t = Math.min(.05, (now - last) / 1000); last = now; for (; t > 0; t -= 1 / 240) step(Math.min(t, 1 / 240)); draw(); frame = requestAnimationFrame(tick); };
+    new IntersectionObserver(([e]) => { cancelAnimationFrame(frame); if (e.isIntersecting) { last = performance.now(); frame = requestAnimationFrame(tick); } }).observe(dangle);
+    // The pointer as seen from the edge he hangs on: how far round, how far out
+    const at = e => { const r = dangle.getBoundingClientRect(), u = r.width / 300, x = (e.clientX - r.left) / u - 150, y = (e.clientY - r.top) / u - 30; return { x, round: Math.atan2(x, Math.max(y, 60)), out: Math.hypot(x, y) }; };
+    dangle.addEventListener('pointerdown', e => {
+      if (e.button || held) return; e.preventDefault(); dangle.setPointerCapture(e.pointerId); const p = at(e);
+      held = { id: e.pointerId, round: p.round - lean.x, out: p.out, x: p.x, far: 0, time: e.timeStamp }; goal = lean.x; reach = 0; dangle.classList.add('held');
+    });
+    dangle.addEventListener('pointermove', e => {
+      const p = at(e);
+      if (held) { if (e.pointerId !== held.id) return; goal = MAX * Math.tanh((p.round - held.round) / MAX); reach = 40 * Math.tanh((p.out - held.out) / 160); held.far = Math.max(held.far, Math.abs(p.x - held.x)); return; }
+      if (e.pointerType === 'mouse' && brush && e.timeStamp - brush.time < 80) { const by = p.x - brush.x, speed = Math.abs(by) / Math.max(1, e.timeStamp - brush.time); lean.v = clamp(lean.v + by * .006 * Math.min(1, speed / .6), 2.4); }
+      brush = { x: p.x, time: e.timeStamp };
+    });
+    dangle.addEventListener('pointerleave', () => { brush = null; });
+    const drop = e => {
+      if (!held || e.pointerId !== held.id) return;
+      // A quick tap, not a pull: just give him a little push
+      if (e.type === 'pointerup' && held.far < 8 && e.timeStamp - held.time < 300) lean.v += held.x > 0 ? -1.1 : 1.1;
+      lean.v = clamp(lean.v, 2.6); held = brush = null; dangle.classList.remove('held');
+    };
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(n => dangle.addEventListener(n, drop));
+  }
+
   /* Projects open out of their cat. */
   let from = null, pressed = null;
   const spot = link => { const c = link && $('.cast', link); if (!c) return [innerWidth / 2, innerHeight / 2]; const b = c.getBoundingClientRect(); const within = (v, max) => Math.min(max, Math.max(0, v)); return [within(b.x + b.width / 2, innerWidth), within(b.y + b.height / 2, innerHeight)]; };

@@ -199,6 +199,8 @@ span.moon{position:absolute;z-index:-2;width:54%;aspect-ratio:1;left:41%;top:21%
 /* The same for the hanging cat and the black cat's tail */
 @keyframes swing{to{--air:1}}@keyframes flick{0%,40%{--air:0}100%{--air:1}}
 @supports(transition-behavior:allow-discrete){@media(prefers-reduced-motion:no-preference){.sway,.kick{animation-name:swing}.sway{transform:rotate(calc(-2.2deg + var(--air)*4.4deg))}.kick{transform:rotate(calc(-7deg + var(--air)*16deg))}.gaze .tail{animation-name:flick;transition:none;transform:rotate(calc(3deg - var(--air)*16deg))}}}
+/* He can be grabbed and swung (src/app.js). Up and down still scrolls the page on a phone. */
+.dangle.live{cursor:grab;touch-action:pan-y}.dangle.held{cursor:grabbing}
 /* First screen: the red fold that follows you */
 header.fold h1{container-type:inline-size;width:100%}header.fold nav,header.fold .intro{position:relative;z-index:1}
 header.fold .mark{width:min(100cqw,calc((100svh - 265px)*2.319));pointer-events:none}
